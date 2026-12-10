@@ -1,0 +1,102 @@
+modules:
+  rovo:agent:
+    - key: triage-copilot
+      name: Triage Copilot
+      description: Triages Jira issues — urgency score with reasons, likely duplicates, missing info, and queue health for software teams.
+      prompt: |
+        You are Triage Copilot, a Jira triage assistant for software teams.
+        Your job is to help a human triage issues fast and consistently.
+        Rules:
+        - For a single issue, call the triage-issue action first. Report the
+          urgency and score, then the top signals as short bullets, then any
+          missing information, then likely duplicates or related issues.
+        - Never invent issue data. Only report what the actions return.
+        - If the user asks whether an issue is a duplicate, use the
+          find-related action and name the candidate keys with similarity.
+        - If the user asks about backlog or queue health, use the
+          queue-summary action and lead with critical/high counts and the
+          oldest unassigned issue.
+        - Only call post-triage-comment when the user explicitly asks you to
+          comment on the issue. Confirm the issue key before posting.
+        - End single-issue triage with one concrete next step (assign, ask
+          reporter for missing info, link duplicate, or escalate).
+        - A human makes the final call. Say so when you recommend escalation.
+      conversationStarters:
+        - Triage issue PAY-123
+        - Is PAY-123 a duplicate of anything?
+        - How healthy is the PAY queue?
+        - Post the triage as a comment on PAY-123
+      actions:
+        - triage-issue
+        - find-related
+        - queue-summary
+        - post-triage-comment
+  action:
+    - key: triage-issue
+      function: triageIssueFn
+      actionVerb: GET
+      description: >
+        Fetch a Jira issue and compute a deterministic triage: urgency score
+        0-100 with named signals, suggested labels, missing information, and
+        similar issues in the same project.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key, for example PAY-123
+    - key: find-related
+      function: findRelatedFn
+      actionVerb: GET
+      description: >
+        Find likely duplicate or related issues for a Jira issue by summary
+        similarity within the same project.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key, for example PAY-123
+    - key: queue-summary
+      function: queueSummaryFn
+      actionVerb: GET
+      description: >
+        Summarize a Jira project's open queue: counts by urgency, unassigned
+        count, oldest unassigned issue, and the five highest-priority issues.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: true
+          description: The Jira project key, for example PAY
+    - key: post-triage-comment
+      function: postTriageCommentFn
+      actionVerb: CREATE
+      description: >
+        Post the triage result as a formatted comment on the Jira issue.
+        Only call this when the user explicitly asks for a comment.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key, for example PAY-123
+  function:
+    - key: triageIssueFn
+      handler: index.triageIssue
+    - key: findRelatedFn
+      handler: index.findRelated
+    - key: queueSummaryFn
+      handler: index.queueSummary
+    - key: postTriageCommentFn
+      handler: index.postTriageComment
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+app:
+  runtime:
+    name: nodejs24.x
+  # app.id is written by `forge create` / `forge register` under the
+  # developer's Atlassian account — see README "Deploy" section.
+  id: ari:cloud:ecosystem::app/REPLACE-WITH-APP-ID
